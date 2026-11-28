@@ -1,5 +1,6 @@
 <?php
 
+use Beebmx\KirbyCourier\Notification\Element;
 use Beebmx\KirbyCourier\Notification\Message;
 use Kirby\Cms\App;
 use Kirby\Email\Email;
@@ -447,7 +448,29 @@ describe('notification', function () {
             ->code('000001');
 
         expect($this->message->render()->toHtml())
-            ->toContain('000001');
+            ->toContain('code-character')
+            ->and(substr_count($this->message->render()->toHtml(), 'class="code-character"'))
+            ->toBe(6);
+    });
+
+    it('renders every code character in its own element', function () {
+        $this->message
+            ->code('123 4&5');
+
+        $html = $this->message->render()->toHtml();
+
+        expect(substr_count($html, 'class="code-character"'))->toBe(6)
+            ->and(substr_count($html, 'class="code-separator"'))->toBe(1)
+            ->and($html)->toContain('>&amp;</span>')
+            ->not->toContain('&amp;amp;');
+    });
+
+    it('keeps the code characters together when the code is copied', function () {
+        $this->message
+            ->code('123 4&5');
+
+        expect(copiedCode($this->message->render()->toHtml()))
+            ->toBe('1234&5');
     });
 });
 
@@ -591,6 +614,15 @@ describe('plain', function () {
             ->toContain('000001')
             ->not->toContain('html', 'body', 'table', 'tr', 'td');
     });
+
+    it('renders the code as plain text', function () {
+        $this->message
+            ->code('123 4&5');
+
+        expect($this->message->renderText()->toHtml())
+            ->toContain('123 4&5')
+            ->not->toContain('&amp;');
+    });
 });
 
 describe('advance', function () {
@@ -670,6 +702,19 @@ describe('escaping', function () {
             ->not->toContain('&lt;', '&amp;', '&quot;');
     });
 
+    it('keeps the urls of the markdown links', function () {
+        $message = (new Message)
+            ->greeting('Hi [Ana](https://example.com/g?a=1&b=2)')
+            ->line('Read the [docs](https://example.com/d?a=1&b=2)')
+            ->salutation('See [you](https://example.com/s?a=1&b=2)');
+
+        expect($message->render()->toHtml())
+            ->toContain('href="https://example.com/g?a=1&amp;b=2"', 'href="https://example.com/d?a=1&amp;b=2"', 'href="https://example.com/s?a=1&amp;b=2"')
+            ->not->toContain('&amp;amp;')
+            ->and($message->renderText()->toHtml())
+            ->toContain('Hi Ana (https://example.com/g?a=1&b=2)', 'Read the docs (https://example.com/d?a=1&b=2)', 'See you (https://example.com/s?a=1&b=2)');
+    });
+
     it('escapes the action url', function () {
         $html = (new Message)
             ->action('Send', 'https://example.com/?a=1&b=2" onclick="alert(1)')
@@ -708,5 +753,143 @@ describe('escaping', function () {
         expect($html)
             ->not->toMatch('/\s(onclick|onmouseover|onfocus)="/')
             ->toContain('href="https://example.com/?a=1&amp;b=2&quot;');
+    });
+});
+
+describe('elements', function () {
+    beforeEach(function () {
+        App(roots: ['index' => dirname(fixtures('assets'))]);
+        $this->banner = site()->homePage()->file('banner.jpg');
+    });
+
+    it('adds the elements in the order they are called', function () {
+        $message = (new Message)
+            ->line('First line')
+            ->image($this->banner)
+            ->details(['Order' => '#1234'])
+            ->code('123 456')
+            ->action('Track order', 'https://example.com/t')
+            ->divider()
+            ->line('Last line');
+
+        expect($message->introLines)->toHaveCount(3)
+            ->and($message->introLines[1])->toBeInstanceOf(Element::class)
+            ->and($message->introLines[1]->type)->toBe('image')
+            ->and($message->outroLines)->toHaveCount(2)
+            ->and($message->outroLines[0]->type)->toBe('divider');
+
+        preg_match_all('/class="(image|details|code|action|divider)"/', $message->render()->toHtml(), $matches);
+
+        expect($matches[1])->toBe(['image', 'details', 'code', 'action', 'divider']);
+    });
+
+    it('adds an image or details only if the condition is true', function () {
+        $message = (new Message)
+            ->imageIf(true, $this->banner, caption: 'Shown')
+            ->imageIf(false, $this->banner, caption: 'Hidden')
+            ->detailsIf(true, ['Order' => '#1234'], title: 'Shown details')
+            ->detailsIf(false, ['Order' => '#5678'], title: 'Hidden details');
+
+        expect(array_map(fn ($line) => [$line->type, $line->slot], $message->introLines))->toBe([
+            ['image', 'Shown'],
+            ['details', 'Shown details'],
+        ])
+            ->and($message->renderText()->toHtml())
+            ->toContain('Shown', '#1234')
+            ->not->toContain('Hidden', '#5678');
+    });
+
+    it('renders an image', function () {
+        $html = (new Message)->image($this->banner, 'Banner', 300, 'https://example.com/shop', 'Our **new** <b>collection</b>', 'right')->render()->toHtml();
+
+        expect($html)
+            ->toMatch('/<a href="https:\/\/example\.com\/shop"[^>]*><img src="[^"]+\/banner-600x\.jpg" width="300" alt="Banner"[^>]*margin: 0 0 0 auto;/')
+            ->toMatch('/<td class="image-caption" align="right"[^>]*>\s*Our <strong[^>]*>new<\/strong> &lt;b&gt;collection&lt;\/b&gt;/');
+    });
+
+    it('renders the details', function () {
+        $html = (new Message)->details(site()->homePage()->details()->toStructure(), total: true, title: 'Order <b>summary</b>')->render()->toHtml();
+
+        expect($html)
+            ->toMatch('/<td class="details-title" colspan="2"[^>]*>Order &lt;b&gt;summary&lt;\/b&gt;<\/td>/')
+            ->toMatch('/<td class="details-label"[^>]*>Order<\/td>/')
+            ->toMatch('/<td class="details-label details-total"[^>]*>Total<\/td>/');
+    });
+
+    it('renders a divider', function () {
+        $html = (new Message)->divider('or', 8)->render()->toHtml();
+
+        expect($html)
+            ->toMatch('/<td class="divider-label"[^>]*>or<\/td>/')
+            ->and(substr_count($html, 'padding: 8px 0;'))->toBe(2);
+    });
+
+    it('renders the elements as text', function () {
+        expect((new Message)
+            ->line('First line')
+            ->image($this->banner, url: 'https://example.com/shop', caption: 'Our collection')
+            ->details(['Order' => '#1234', 'Total' => '$30.00'], title: 'Order summary')
+            ->divider('or')
+            ->line('Last line')
+            ->renderText()
+            ->toHtml())
+            ->toContain(implode("\n", [
+                'First line',
+                '',
+                'Spring collection (https://example.com/shop)',
+                '',
+                'Our collection',
+                '',
+                'Order summary',
+                '',
+                'Order: #1234',
+                'Total: $30.00',
+                '',
+                '--- or ---',
+                '',
+                'Last line',
+            ]));
+    });
+});
+
+describe('preheader', function () {
+    beforeEach(function () {
+        App();
+    });
+
+    it('can set a preheader', function () {
+        expect((new Message)->preheader('Your order shipped'))
+            ->hasPreheader('Your order shipped')
+            ->toBeTrue()
+            ->and((new Message)->hasPreheader('Your order shipped'))
+            ->toBeFalse();
+    });
+
+    it('renders the preheader hidden before the content', function () {
+        $html = (new Message)->preheader('Your order shipped')->line('Body line')->render()->toHtml();
+
+        expect($html)
+            ->toMatch('/<body[^>]*>\s*<div class="preheader" style="[^"]*display: none;[^"]*">Your order shipped/')
+            ->and(strpos($html, 'class="preheader"'))
+            ->toBeLessThan(strpos($html, 'class="wrapper"'));
+    });
+
+    it('renders the preheader as plain text', function () {
+        expect((new Message)->preheader('Your **order** <b> & "more"')->render()->toHtml())
+            ->toContain('>Your order &lt;b&gt; &amp; "more"')
+            ->not->toContain('**', '<strong');
+    });
+
+    it('leaves the preheader out of the text version', function () {
+        expect((new Message)->preheader('Your order shipped')->line('Body line')->renderText()->toHtml())
+            ->toContain('Body line')
+            ->not->toContain('Your order shipped');
+    });
+
+    it('does not render a preheader without one', function () {
+        expect((new Message)->line('Body line')->render()->toHtml())
+            ->not->toContain('class="preheader"')
+            ->and((new Message)->preheader('  ')->render()->toHtml())
+            ->not->toContain('class="preheader"');
     });
 });

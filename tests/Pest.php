@@ -2,8 +2,13 @@
 
 use Beebmx\KirbyBlade\Application;
 use Beebmx\KirbyBlade\Template;
+use Beebmx\KirbyCourier\Actions\SendTestEmail;
 use Beebmx\KirbyCourier\Blade;
+use Beebmx\KirbyCourier\CourierChallenge;
+use Beebmx\KirbyCourier\CourierChallengeDrawer;
 use Kirby\Cms\App as Kirby;
+use Kirby\Cms\User;
+use Kirby\Email\Email;
 use Kirby\Filesystem\Dir;
 use Kirby\Filesystem\F;
 use Tests\TestCase;
@@ -72,6 +77,7 @@ function App(array $roots = [], array $options = [], string $domain = 'example.c
         'request' => $request,
         'roles' => $roles === [] ? null : $roles,
         'users' => $users === [] ? [] : [$users],
+        'areas' => require dirname(__DIR__).'/extensions/areas.php',
         'authChallenges' => require dirname(__DIR__).'/extensions/authChallenges.php',
         'commands' => require dirname(__DIR__).'/extensions/commands.php',
         'hooks' => require dirname(__DIR__).'/extensions/hooks.php',
@@ -130,4 +136,102 @@ function deleteFor(string $path): void
     foreach (directoriesFor($path) as $dir) {
         Dir::remove($dir);
     }
+}
+
+/**
+ * Returns the text that is copied when the code characters are selected:
+ * any whitespace between the characters would be copied too
+ */
+function copiedCode(string $html): string
+{
+    preg_match('/class="code-content"[^>]*>(.*?)<\/td>/s', $html, $matches);
+
+    return trim(html_entity_decode(strip_tags($matches[1] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+}
+
+/*
+ * Panel
+ */
+
+/**
+ * Returns the props of the Courier view of the Panel area
+ */
+function courierView(Kirby $kirby): array
+{
+    $area = (require dirname(__DIR__).'/extensions/areas.php')['courier']($kirby);
+
+    return $area['views'][0]['action']();
+}
+
+/**
+ * Sends the test email of the Panel area as an admin (or the given role)
+ */
+function testEmail(array $email = ['email' => 'john@doe.co'], array $options = [], string $role = 'admin', array $roles = [], bool $login = true): array
+{
+    $kirby = App(
+        options: $options,
+        users: ['email' => 'jane@doe.co', 'role' => $role],
+        request: ['query' => $email],
+        roles: $roles,
+    );
+
+    if ($login) {
+        $kirby->impersonate('jane@doe.co');
+    }
+
+    return (new SendTestEmail)($kirby);
+}
+
+/*
+ * Challenge
+ */
+
+function challenge(User $user, string $mode = 'login', int $timeout = 438): CourierChallenge
+{
+    return new CourierChallenge($user, 'courier', $mode, $timeout);
+}
+
+/**
+ * Sends the email of the challenge without creating its code: `create()` also hashes the code
+ * with bcrypt (cost 12 since PHP 8.4, about 0.25s), and these tests only check the email.
+ */
+function sendChallenge(CourierChallenge $challenge, string $code = '123 456'): void
+{
+    (fn () => $this->send($code))->call($challenge);
+}
+
+/**
+ * Returns the code of the first email sent
+ */
+function sentCode(): string
+{
+    preg_match('/\d{3} \d{3}/', Email::$emails[0]->body()->text(), $matches);
+
+    return $matches[0];
+}
+
+/**
+ * Returns an App for the security settings with the given challenges, as a logged in admin
+ */
+function securityApp(array $challenges, array $request = []): Kirby
+{
+    // every App starts a new session: Kirby keeps the session cookie in `$_COOKIE`,
+    // and the session file of the previous App would still be locked
+    unset($_COOKIE['kirby_session']);
+
+    $kirby = App(
+        options: ['auth' => ['challenges' => $challenges]],
+        // a fixed id, the authorization is stored in the session by user id
+        users: ['id' => 'john', 'email' => 'john@doe.co', 'role' => 'admin'],
+        request: $request,
+    );
+
+    $kirby->impersonate('john@doe.co');
+
+    return $kirby;
+}
+
+function securityDrawer(Kirby $kirby): CourierChallengeDrawer
+{
+    return new CourierChallengeDrawer($kirby->user('john@doe.co'));
 }

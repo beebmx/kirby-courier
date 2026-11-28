@@ -1,12 +1,16 @@
-<x-courier::message :logo="$logo">
+<x-courier::message :logo="$logo ?? null" :preheader="$preheader ?? null">
 {{-- Greeting --}}
 @if (! empty($greeting))
-# {{ $greeting }}
+# {!! \Beebmx\KirbyCourier\Markdown::escape($greeting) !!}
 @endif
 
 {{-- Intro Lines --}}
 @foreach ($introLines as $line)
-{{ $line }}
+@if ($line instanceof \Beebmx\KirbyCourier\Notification\Element)
+<x-courier::element :element="$line" />
+@else
+{!! \Beebmx\KirbyCourier\Markdown::escape($line) !!}
+@endif
 
 @endforeach
 
@@ -16,7 +20,6 @@
 {{ $code }}
 </x-courier::code>
 @endif
-
 
 {{-- Action Button --}}
 @isset($actionText)
@@ -33,13 +36,17 @@ $color = match ($level) {
 
 {{-- Outro Lines --}}
 @foreach ($outroLines as $line)
-{{ $line }}
+@if ($line instanceof \Beebmx\KirbyCourier\Notification\Element)
+<x-courier::element :element="$line" />
+@else
+{!! \Beebmx\KirbyCourier\Markdown::escape($line) !!}
+@endif
 
 @endforeach
 
 {{-- Salutation --}}
 @if (! empty($salutation))
-{{ $salutation }}
+{!! \Beebmx\KirbyCourier\Markdown::escape($salutation) !!}
 @else
 {{ option('beebmx.courier.message.salutation', 'Regards') }},
 {{ option('beebmx.courier.message.brand_name', site()->title()->or('Courier')) }}

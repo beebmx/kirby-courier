@@ -1,11 +1,12 @@
 <?php
 
 use Beebmx\KirbyCourier\CourierChallenge;
+use Beebmx\KirbyCourier\CourierChallengeDrawer;
 use Kirby\Auth\Challenge\EmailChallenge;
 use Kirby\Auth\Pending;
 use Kirby\Cms\App;
-use Kirby\Cms\User;
 use Kirby\Email\Email;
+use Kirby\Filesystem\Dir;
 
 beforeEach(function () {
     Email::$debug = true;
@@ -18,18 +19,6 @@ beforeEach(function () {
     $this->kirby = App::instance();
     $this->user = $this->kirby->user('john@doe.co');
 });
-
-function challenge(User $user, string $mode = 'login', int $timeout = 438): CourierChallenge
-{
-    return new CourierChallenge($user, 'courier', $mode, $timeout);
-}
-
-function sentCode(): string
-{
-    preg_match('/\d{3} \d{3}/', Email::$emails[0]->body()->text(), $matches);
-
-    return $matches[0];
-}
 
 it('extends the core email challenge', function () {
     expect(challenge($this->user))
@@ -58,7 +47,8 @@ it('verify challenge', function () {
         ->and($challenge->verify('123 456', new Pending(secret: 'test')))
         ->toBeFalse();
 
-    $pending = new Pending(secret: password_hash('123456', PASSWORD_DEFAULT));
+    // the cost is stored in the hash, a low cost verifies the same way without the slow default one
+    $pending = new Pending(secret: password_hash('123456', PASSWORD_BCRYPT, ['cost' => 4]));
 
     expect($challenge->verify('123456', $pending))
         ->toBeTrue()
@@ -90,7 +80,8 @@ it('creates a login code', function () {
         ->toContain('login code')
         ->toContain('john@doe.co')
         ->toContain('7 minutes')
-        ->toContain($code);
+        ->and(copiedCode(Email::$emails[0]->body()->html()))
+        ->toBe(str_replace(' ', '', $code));
 
     Email::$emails = [];
     challenge($this->user, 'login')->create();
@@ -117,11 +108,12 @@ it('creates a pasword-reset code', function () {
         ->toContain('password reset code')
         ->toContain('john@doe.co')
         ->toContain('7 minutes')
-        ->toContain($code);
+        ->and(copiedCode(Email::$emails[0]->body()->html()))
+        ->toBe(str_replace(' ', '', $code));
 });
 
 it('uses the login messages for two factor authentication', function () {
-    challenge($this->user, '2fa')->create();
+    sendChallenge(challenge($this->user, '2fa'));
 
     expect(Email::$emails[0])
         ->subject()->toEqual('Your login code')
@@ -138,8 +130,102 @@ it('can customize the messages per mode', function () {
         users: ['email' => 'john@doe.co'],
     );
 
-    challenge(App::instance()->user('john@doe.co'), 'password-reset')->create();
+    sendChallenge(challenge(App::instance()->user('john@doe.co'), 'password-reset'));
 
     expect(Email::$emails[0]->body()->html())
         ->toContain('Custom before reset', 'Custom after reset');
+});
+
+describe('security settings', function () {
+    // the auth rate limits are stored in the accounts folder
+    beforeEach(fn () => Dir::remove(fixtures('site/accounts')));
+    afterEach(function () {
+        Dir::remove(fixtures('site/accounts'));
+        unset($_COOKIE['kirby_session']);
+    });
+
+    it('works next to the totp and webauthn challenges', function () {
+        $kirby = securityApp(['webauthn', 'totp', 'courier']);
+        $user = $kirby->user('john@doe.co');
+
+        expect($kirby->auth()->challenges()->enabled())
+            ->toBe(['webauthn', 'totp', 'courier'])
+            ->and($kirby->auth()->challenges()->available($user, 'login'))
+            ->toBe(['courier'])
+            ->and($kirby->auth()->challenges()->firstAvailable($user, 'login'))
+            ->toBeInstanceOf(CourierChallenge::class);
+    });
+
+    it('adds the email button to the security settings', function () {
+        $settings = challenge(securityApp(['webauthn', 'totp', 'courier'])->user('john@doe.co'), '2fa')->settings();
+
+        expect($settings)
+            ->toHaveCount(1)
+            ->and($settings[0]->render()['props'])
+            ->drawer->toEndWith('/security/challenge/email');
+    });
+
+    it('leaves the email button to the email challenge when both are enabled', function () {
+        expect(challenge(securityApp(['courier', 'email'])->user('john@doe.co'), '2fa')->settings())
+            ->toBe([]);
+    });
+
+    it('replaces the email challenge drawers', function () {
+        $areas = securityApp(['courier'])->load()->areas();
+
+        expect($areas['account']['drawers']['account.security.challenge.email'])
+            ->action->toBe(CourierChallengeDrawer::class)
+            ->pattern->toBe('(account)/security/challenge/email')
+            ->and($areas['users']['drawers']['user.security.challenge.email'])
+            ->action->toBe(CourierChallengeDrawer::class)
+            ->pattern->toBe('users/(:any)/security/challenge/email');
+    });
+
+    it('sends the email two factor authentication code with courier', function () {
+        securityDrawer(securityApp(['webauthn', 'totp', 'courier'], ['body' => ['action' => 'code']]))->submit();
+
+        expect(Email::$emails)
+            ->toHaveCount(1)
+            ->and(Email::$emails[0])
+            ->to()->toEqual(['john@doe.co' => ''])
+            ->subject()->toEqual('Your login code')
+            ->and(Email::$emails[0]->body()->html())
+            ->toContain('code-content')
+            ->toContain('login code');
+    });
+
+    it('sends the email two factor authentication code with courier when the email challenge is enabled too', function () {
+        securityDrawer(securityApp(['courier', 'email'], ['body' => ['action' => 'code']]))->submit();
+
+        expect(Email::$emails[0]->body()->html())
+            ->toContain('code-content');
+    });
+
+    it('enables the email two factor authentication with the courier code', function () {
+        $kirby = securityApp(['courier'], ['body' => ['action' => 'code']]);
+        $key = 'kirby.security.authorize.john';
+
+        securityDrawer($kirby)->submit();
+        $pending = $kirby->session()->get($key);
+
+        // a new request with the code from the Courier email
+        $kirby = securityApp(['courier'], ['body' => ['action' => 'create', 'authorization' => sentCode()]]);
+        $kirby->session()->set($key, $pending);
+
+        expect($kirby->user('john@doe.co')->secret('email'))
+            ->toBeNull()
+            ->and(securityDrawer($kirby)->submit())
+            ->toBeTrue()
+            ->and($kirby->user('john@doe.co')->secret('email'))
+            ->toBeTrue();
+    });
+
+    it('keeps the core email challenge when courier is not enabled', function () {
+        securityDrawer(securityApp(['webauthn', 'totp', 'email'], ['body' => ['action' => 'code']]))->submit();
+
+        expect(Email::$emails)
+            ->toHaveCount(1)
+            ->and(Email::$emails[0]->body()->html())
+            ->not->toContain('code-content');
+    });
 });

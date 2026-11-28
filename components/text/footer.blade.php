@@ -1,1 +1,1 @@
-{{ $slot }}
+{!! \Kirby\Cms\App::instance()->kirbytext($slot) !!}

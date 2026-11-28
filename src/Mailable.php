@@ -72,6 +72,11 @@ abstract class Mailable implements Sendable
     public ?string $logo = null;
 
     /**
+     * The preview text shown by the inbox after the subject.
+     */
+    public ?string $preheader = null;
+
+    /**
      * The callbacks for the message.
      */
     public array $callbacks = [];
@@ -206,6 +211,24 @@ abstract class Mailable implements Sendable
     public function hasSubject(string $subject): bool
     {
         return ! empty($this->subject) && $this->subject === $subject;
+    }
+
+    /**
+     * Set the preview text that the inbox shows after the subject.
+     */
+    public function preheader(?string $preheader): static
+    {
+        $this->preheader = $preheader;
+
+        return $this;
+    }
+
+    /**
+     * Determine if the mailable has the given preheader.
+     */
+    public function hasPreheader(string $preheader): bool
+    {
+        return ! empty($this->preheader) && $this->preheader === $preheader;
     }
 
     /**
@@ -525,6 +548,7 @@ abstract class Mailable implements Sendable
         return [
             'kirby' => App::instance(),
             'logo' => $this->logo,
+            'preheader' => $this->preheader,
             'subject' => $this->subject,
         ];
     }

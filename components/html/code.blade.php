@@ -1,13 +1,11 @@
-<table class="code" width="100%" cellpadding="0" cellspacing="0" role="presentation">
+<table class="code" align="center" cellpadding="0" cellspacing="0" role="presentation">
 <tr>
-<td class="code-content">
-<table width="100%" cellpadding="0" cellspacing="0" role="presentation">
-<tr>
-<td class="code-item">
-<?= kirbytextinline($slot) ?>
-</td>
-</tr>
-</table>
+<td class="code-content" align="center">
+@foreach (\Beebmx\KirbyCourier\Code::characters($slot) as $character)
+@if ($character === ' ')
+<span class="code-separator"></span>@else
+<span class="code-character">{{ $character }}</span>@endif
+@endforeach
 </td>
 </tr>
 </table>

@@ -8,18 +8,25 @@ use Beebmx\KirbyCourier\Notification\Message;
 use Kirby\Auth\Challenge\EmailChallenge;
 use Kirby\Toolkit\I18n;
 
-/**
- * Sends the Kirby login and password reset codes
- * with a Courier notification message
- */
 class CourierChallenge extends EmailChallenge
 {
-    /**
-     * Uses the same label as the core email challenge
-     */
     public function label(): string
     {
         return static::i18n('login.challenge.email.label');
+    }
+
+    /**
+     * Shares the email drawer of the user security settings
+     * (see `CourierChallengeDrawer`). When the `email` challenge is
+     * enabled too, it already adds the button to the same drawer.
+     */
+    public function settings(): array
+    {
+        if (in_array('email', $this->kirby->auth()->challenges()->enabled(), true)) {
+            return [];
+        }
+
+        return parent::settings();
     }
 
     /**

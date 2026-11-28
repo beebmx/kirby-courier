@@ -1,3 +1,3 @@
 <div class="table">
-<?= kirbytext($slot) ?>
+<?= \Kirby\Cms\App::instance()->kirbytext($slot) ?>
 </div>

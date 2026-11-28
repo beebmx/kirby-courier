@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Beebmx\KirbyCourier\Notification;
 
-use Beebmx\KirbyCourier\Action;
 use Beebmx\KirbyCourier\Mailable;
 use Kirby\Cms\App;
 
@@ -36,7 +35,9 @@ class Message extends Mailable
     public ?string $salutation = null;
 
     /**
-     * The "intro" lines of the notification.
+     * The "intro" lines and elements of the notification.
+     *
+     * @var list<string|Element>
      */
     public array $introLines = [];
 
@@ -46,7 +47,9 @@ class Message extends Mailable
     public ?string $code = null;
 
     /**
-     * The "outro" lines of the notification.
+     * The "outro" lines and elements of the notification.
+     *
+     * @var list<string|Element>
      */
     public array $outroLines = [];
 
@@ -130,10 +133,94 @@ class Message extends Mailable
      */
     public function with(mixed $line): static
     {
+        return $this->push($this->formatLine($line));
+    }
+
+    /**
+     * Add an image to the notification.
+     *
+     * The source can be a URL, a File, a Field with a file, an Asset or a version of them,
+     * the caption is shown under the image.
+     */
+    public function image(
+        mixed $src,
+        ?string $alt = null,
+        ?int $width = null,
+        ?string $url = null,
+        ?string $caption = null,
+        string $align = 'center',
+    ): static {
+        return $this->push(new Element('image', [
+            'src' => $src,
+            'alt' => $alt,
+            'width' => $width,
+            'url' => $url,
+            'align' => $align,
+        ], (string) $caption));
+    }
+
+    /**
+     * Add an image to the notification if the given condition is true.
+     */
+    public function imageIf(
+        bool $boolean,
+        mixed $src,
+        ?string $alt = null,
+        ?int $width = null,
+        ?string $url = null,
+        ?string $caption = null,
+        string $align = 'center',
+    ): static {
+        if ($boolean) {
+            return $this->image($src, $alt, $width, $url, $caption, $align);
+        }
+
+        return $this;
+    }
+
+    /**
+     * Add a list of labels and values to the notification, like the summary of an order.
+     *
+     * The items can be an array of labels and values, a list of pairs or a structure,
+     * with total the last row is highlighted.
+     */
+    public function details(iterable $items, bool $total = false, ?string $title = null): static
+    {
+        return $this->push(new Element('details', [
+            'items' => is_array($items) ? $items : iterator_to_array($items),
+            'total' => $total,
+        ], (string) $title));
+    }
+
+    /**
+     * Add a list of labels and values to the notification if the given condition is true.
+     */
+    public function detailsIf(bool $boolean, iterable $items, bool $total = false, ?string $title = null): static
+    {
+        if ($boolean) {
+            return $this->details($items, $total, $title);
+        }
+
+        return $this;
+    }
+
+    /**
+     * Add a horizontal line to the notification, with an optional label in the middle.
+     */
+    public function divider(?string $label = null, ?int $space = null): static
+    {
+        return $this->push(new Element('divider', ['space' => $space], (string) $label));
+    }
+
+    /**
+     * Adds the line or the element before the action and the code, or after them once they are set.
+     */
+    protected function push(string|Element $line): static
+    {
         if ($this->action === null && $this->code === null) {
-            $this->introLines[] = $this->formatLine($line);
+            $this->introLines[] = $line;
         } else {
-            $this->outroLines[] = $this->formatLine($line);
+            $this->outroLines[] = $line;
         }
 
         return $this;

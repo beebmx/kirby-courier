@@ -2,6 +2,7 @@
 
 return [
     'logo' => null,
+    'url' => null,
     'path' => 'courier',
     'from' => [
         'address' => 'hello@example.com',

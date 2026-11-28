@@ -1,10 +1,23 @@
 <?php
 
+use Beebmx\KirbyCourier\CourierChallengeDrawer;
 use Beebmx\KirbyCourier\Logo;
 use Kirby\Cms\App;
 use Kirby\Toolkit\A;
 
 return [
+    'account' => fn (): array => [
+        'drawers' => [
+            'account.security.challenge.email' => ['action' => CourierChallengeDrawer::class],
+        ],
+    ],
+
+    'users' => fn (): array => [
+        'drawers' => [
+            'user.security.challenge.email' => ['action' => CourierChallengeDrawer::class],
+        ],
+    ],
+
     'courier' => function (App $kirby): array {
         if (! $kirby->user() || $kirby->option('beebmx.courier.panel') === false) {
             return [];

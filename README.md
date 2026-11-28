@@ -93,16 +93,26 @@ use Beebmx\KirbyCourier\Notification\Message;
     ->lines(['Multiple line 01', 'Multiple line 02'])
     ->lineIf($someCondition === true, 'You can add more lines before an action')
     ->linesIf($someCondition === false, ['Line 03', 'Line 04'])
+    ->image($page->cover(), caption: 'Our spring collection') // A URL, a file, a field with a file or an asset
+    ->details(['Order' => '#1234', 'Total' => '$35.00'], total: true, title: 'Order summary')
+    ->imageIf($order->isGift(), $page->file('gift.png'))     // Only when the condition is true
+    ->detailsIf($order->hasShipping(), ['Carrier' => 'DHL', 'Tracking' => 'ABC123'])
+    ->code('123 456')   // A code, like a two-factor authentication code
     ->success()         // To set the action button as successful
     ->error()           // To set the action button as an error
     ->action('Action button', 'https://beeb.mx')
+    ->divider('or')     // A line with an optional label
     ->line('You can add lines after an action')
     ->salutation('Good bye!')
     ->send()
 ```
 
+The `image`, `details` and `divider` are shown where you add them between the lines, and they take the same options as their
+[snippets](#snippets): `image($src, $alt, $width, $url, $caption, $align)`, `details($items, $total, $title)` and `divider($label, $space)`.
+Their caption, title and label are escaped like the lines.
+
 > [!WARNING]
-> You can only add one `action` per `Notification` message.
+> You can only add one `action` and one `code` per `Notification` message.
 
 ### Mail message
 
@@ -149,6 +159,37 @@ Thanks,
 > [!NOTE]
 > You can add content as `markdown` and it will be processed by `kirbytext`.
 
+#### Preheader
+
+The preheader is the preview text that most inboxes show after the subject. It's hidden in the email body
+and it's left out of the text version. Set it with the `preheader` method of the message:
+
+```php
+(new Message)
+    ->template('marketing')
+    ->preheader('Our spring collection is here')
+    ->send()
+```
+
+The default templates already pass it to the `courier/message` snippet; in your own templates pass the `preheader` variable:
+
+```php
+<?php snippet('courier/message', ['logo' => $logo ?? null, 'preheader' => $preheader ?? null], slots: true) ?>
+```
+
+Or write it in the template itself with the `preheader` slot, which takes precedence over the variable:
+
+```php
+<?php snippet('courier/message', slots: true) ?>
+<?php slot('preheader') ?>
+Our spring collection is here
+<?php endslot() ?>
+<?php slot('body') ?>
+# Hello Courier
+<?php endslot() ?>
+<?php endsnippet() ?>
+```
+
 ### Message methods
 
 For both [Notifications](#notification-message) and [Mail](#mail-message) messages, there are shared methods.
@@ -169,6 +210,7 @@ use Beebmx\KirbyCourier\Mail\Message;
     ->bcc('jane@doe.co')                    // You can add multiple recipients (BCC)
     ->replyTo('john@doe.co')
     ->subject('Thank you for your contact request')
+    ->preheader('We will get back to you soon') // The preview text shown by the inbox after the subject
     ->theme('dark')                         // The theme should be available in your themes
     ->data(['name' => 'John Doe', 'position' => 'CEO']) // All the data available for the template
     ->attach($page->file('image.jpg'))
@@ -201,11 +243,39 @@ You can add them in your `courier template`.
 > You can create your own `snippets` if you want and apply it to the `courier/message` snippet.
 > Just be sure to add it in the `slot('body')`.
 
+Every email is sent with an HTML and a plain text version, so every snippet renders in both.
+The text version keeps what a text reader needs: the URL after each link (`our site (https://example.com)`),
+the bullets of lists, the table columns aligned, panels quoted with `>`, and an empty line between paragraphs.
+
 ### Button
 
 ```php
-<?php snippet('courier/button', ['url' => ''], slots: true) ?>
+<?php snippet('courier/button', ['url' => 'https://example.com', 'color' => 'success', 'align' => 'left'], slots: true) ?>
 Button
+<?php endsnippet() ?>
+```
+
+The `color` can be `primary` (or `blue`), `success` (or `green`) and `error` (or `red`), and `align` can be `left`, `center` or `right`.
+The button works in Outlook on Windows too, which ignores the padding of links: the cell around the link has the color
+and the padding for it (`mso-padding-alt`). On small screens, the button takes the full width.
+
+To add your own color in your theme, style the link and its cell:
+
+```css
+.button-brand,
+.button-cell-brand {
+    background-color: #7c3aed;
+}
+```
+
+### Code
+
+A code, like a two-factor authentication code: every character is shown in its own box, and a space separates groups.
+The characters stay together when the code is copied (`123456`), and the text version shows it as it is:
+
+```php
+<?php snippet('courier/code', slots: true) ?>
+123 456
 <?php endsnippet() ?>
 ```
 
@@ -216,6 +286,98 @@ Button
 This is a panel
 <?php endsnippet() ?>
 ```
+
+### Details
+
+A list of labels and values, like the summary of an order, a receipt or a booking:
+
+```php
+<?php snippet('courier/details', ['items' => [
+    'Order' => '#1234',
+    'Date' => 'November 28, 2026',
+    'Shipping' => '$5.00',
+    'Total' => '$35.00',
+], 'total' => true], slots: true) ?>
+Order summary
+<?php endsnippet() ?>
+```
+
+The `items` can be an array of labels and values, a list of pairs to repeat a label (`[['Shirt', '$20'], ['Shirt', '$10']]`),
+or a structure field from the Panel with `label` and `value` fields (`$page->details()->toStructure()`).
+With `total`, the last row is highlighted as the total. The content of the snippet is the title of the details, and it's optional.
+
+The labels and values are escaped, so they can be user input: `markdown` keeps working, but `HTML` is shown as text.
+The text version aligns the values after the labels:
+
+```
+Order summary
+
+Order:    #1234
+Date:     November 28, 2026
+Shipping: $5.00
+Total:    $35.00
+```
+
+### Divider
+
+A horizontal line to separate the sections of your email. Its content is an optional label in the middle of the line,
+and `space` sets the space above and below it in pixels (`24` by default):
+
+```php
+<?php snippet('courier/divider') ?>
+
+<?php snippet('courier/divider', ['space' => 12], slots: true) ?>
+or
+<?php endsnippet() ?>
+```
+
+The text version shows the line as `---` (or `--- or ---`). The line is drawn with a background color, so it works in Outlook:
+change it in your theme with `.divider-line { background-color: #cbd5e1; }`.
+
+### Image
+
+The `src` of the image can be a URL, a file from the Panel (or a field with a file), an asset, or a resized or cropped version of them:
+
+```php
+<?php snippet('courier/image', ['src' => $page->cover()]) ?>
+
+<?php snippet('courier/image', ['src' => asset('assets/images/banner.jpg'), 'url' => 'https://example.com/shop', 'width' => 300], slots: true) ?>
+Our spring collection
+<?php endsnippet() ?>
+```
+
+| Option  | Default   | Description                                                                 |
+|---------|-----------|-----------------------------------------------------------------------------|
+| `src`   |           | A URL, a `File`, a `Field` with a file, an `Asset` or a version of them      |
+| `alt`   |           | The alternative text, files use their `alt` field when it's not set         |
+| `width` | `100%`    | The width in pixels (`width="300"`), without it the image is fluid         |
+| `url`   |           | Links the image to the given URL                                            |
+| `align` | `center`  | `left`, `center` or `right`                                                 |
+
+The content of the snippet is the caption of the image, and it's optional.
+
+Without a `width` the image is fluid: it takes 100% of the content (files and assets up to their own width,
+so they aren't stretched) and the file is used as it is. With a `width`, the image keeps it and only shrinks
+on small screens, and files and assets are resized to twice that width to look sharp on high density screens.
+Files and assets are never shown wider than they are.
+
+> [!WARNING]
+> Outlook on Windows ignores the CSS width of the images, so a fluid image is shown there with its own width.
+> Set a `width` to big images to keep them inside the email in Outlook.
+The text version shows the alternative text (with the URL of the link) and the caption.
+
+The URLs of files and assets are always absolute, because email clients don't show relative images.
+Kirby knows the domain of your site from its `url` option or from the current request, so if you send emails
+from the CLI, a queue or a cron job, set the `beebmx.courier.url` option (or Kirby's `url` option):
+
+```php
+'beebmx.courier' => [
+    'url' => 'https://example.com',
+],
+```
+
+> [!NOTE]
+> The resized images are generated by Kirby the first time they are requested, so your site should be public.
 
 ### Table
 
@@ -251,7 +413,7 @@ and every snippet is available as an anonymous component with the `courier` pref
 ```blade
 {{-- /site/templates/courier/marketing.blade.php --}}
 
-<x-courier::message :logo="$logo">
+<x-courier::message :logo="$logo" :preheader="$preheader ?? null">
 # Hello {{ $name }}
 
 The body of your courier message.
@@ -264,13 +426,32 @@ Button
 This is a panel
 </x-courier::panel>
 
+<x-courier::image :src="$page->cover()" url="https://beeb.mx" />
+
+<x-courier::details :items="['Order' => '#1234', 'Total' => '$35.00']" total>
+Order summary
+</x-courier::details>
+
 Thanks,
 {{ site()->title() }}
 </x-courier::message>
 ```
 
-The available components are `message`, `layout`, `header`, `footer`, `button`, `code`, `panel`, `subcopy` and `table`.
+The available components are `message`, `layout`, `preheader`, `header`, `footer`, `button`, `code`, `details`, `divider`, `image`, `panel`, `subcopy` and `table`
+(and `element`, which renders the `image`, `details` and `divider` of the `Notification` message).
 They are rendered as HTML for the email body and as plain text for its text version.
+
+The preheader can also be written in the template with the `preheader` slot:
+
+```blade
+<x-courier::message>
+<x-slot:preheader>
+Our spring collection is here
+</x-slot:preheader>
+
+# Hello Courier
+</x-courier::message>
+```
 
 > [!NOTE]
 > Every template is rendered with the elements that match it: `*.blade.php` templates use the Blade components and
@@ -318,6 +499,11 @@ Or may be you want to customize your messages with your own `theme` with:
 $ kirby courier:theme <theme>
 ```
 
+> [!TIP]
+> Every rule of the theme is inlined on the elements it matches, so prefer rules that are inherited.
+> A rule for every element (`body *`) is copied to every element of the email, and Gmail clips emails bigger than 102KB.
+> The default theme sets the font only on `body` and `.wrapper`; the layout sets it for Outlook on Windows.
+
 ## Helper
 
 If dealing with `namespaces` is hard, or you feel confused using the same `Message` class name,
@@ -359,19 +545,24 @@ First, you need to set the `challenge` in your `config.php` file:
 
 ```php
 'auth' => [
-    'challenges' => ['courier', 'email'],
+    'challenges' => ['webauthn', 'totp', 'courier'],
 ],
 ```
 
+> [!IMPORTANT]
+> Kirby 6 enables the `webauthn` (passkeys), `totp` (authenticator app) and `email` challenges by default.
+> The `challenges` option replaces that whole list, so `'challenges' => 'courier'` or `['courier']` leaves
+> **only** the code via email: passkeys and the authenticator app are no longer offered for the two-factor authentication.
+> Keep `webauthn` and `totp` in the list and replace `email` with `courier`.
+
 > [!NOTE]
-> Kirby 6 enables the `webauthn`, `totp` and `email` challenges by default. When you set the `challenges` option,
-> add the ones you want to keep, for example: `['webauthn', 'totp', 'courier']`.
+> If you keep `email` next to `courier`, the login view offers the code via email twice, and the `email` one is sent as a plain email.
 
 Then, you can specify the `methods` you want to use in your `config.php` file:
 
 ```php
 'auth' => [
-    'challenges' => ['courier', 'email'],
+    'challenges' => ['webauthn', 'totp', 'courier'],
     'methods'   => ['password', 'code'],
 ],
 ```
@@ -379,10 +570,27 @@ Then, you can specify the `methods` you want to use in your `config.php` file:
 > [!WARNING]
 > The `courier` challenge sends the codes for the `code` and `password-reset` methods, and for the two-factor authentication.
 
+### Two-factor authentication
+
+The `webauthn` (passkeys) and `totp` (authenticator app) challenges work next to the `courier` challenge. They don't send any email:
+the passkey or the authenticator app verifies the user.
+
+When a user enables the email two-factor authentication in the `Security` settings of their account, the confirmation code is sent
+with a `Courier` notification message too, as long as the `courier` challenge is enabled.
 
 ## Testing email
 
-`Courier` comes out of the box with a panel `area` to help you test your email messages. You can change the `label` and `icon` from the `config.php` file.
+`Courier` comes out of the box with a panel `area` to help you test your email messages. Choose the email to send:
+
+| Email                                    | Description                                                                                  |
+|------------------------------------------|----------------------------------------------------------------------------------------------|
+| Sample email                             | A sample of the Courier emails: preheader, lines, details, a button and a divider            |
+| Login code (2FA)                         | The login code email of the `courier` challenge, also sent for the two-factor authentication |
+| Password reset code                      | The password reset code email of the `courier` challenge                                     |
+
+The code emails are sent to the given address with a sample code: no code is created, so it can't be used to log in.
+
+You can change the `label` and `icon` from the `config.php` file.
 ```php
 'beebmx.courier' => [
     'panel' => [
@@ -419,8 +627,10 @@ If this option is not for you or all your users, you can disable it completely w
 
 ## Escaping
 
-The values of the `Notification` message (`greeting`, `line`, `code`, `action` and `salutation`) are escaped,
-so it's safe to add user input like a contact form message. `Markdown` keeps working, but `HTML` is shown as text.
+The values of the `Notification` message (`greeting`, `line`, `code`, `action` and `salutation`, and the caption, title,
+label and items of its `image`, `details` and `divider`) are escaped, so it's safe to add user input like a contact form message.
+`Markdown` keeps working, but `HTML` is shown as text. The labels and values of the `details` snippet are escaped too.
+To escape your own values the same way, use `Beebmx\KirbyCourier\Markdown::escape($value)`.
 
 If you need `HTML` in your message, create a `Mail` message with your own template.
 
@@ -429,6 +639,7 @@ If you need `HTML` in your message, create a `Mail` message with your own templa
 | Option                                               |           Type            |       Default        | Description                                                |
 |:-----------------------------------------------------|:-------------------------:|:--------------------:|:-----------------------------------------------------------|
 | beebmx.courier.logo                                  | `Closure`,`string`,`null` |         null         | Set your own logo in every message.                        |
+| beebmx.courier.url                                   |     `string`,`null`       |         null         | The base for the URLs of files and assets when Kirby doesn't know the domain (CLI, queues). |
 | beebmx.courier.path                                  |         `string`          |       courier        | Set a path where the `templates` and `themes` are located. |
 | beebmx.courier.from.address                          |           `int`           |          4           | Set the default `form.address` for every message.          |
 | beebmx.courier.from.name                             |           `int`           |          2           | Set the default `form.name` for every message.             |
@@ -454,6 +665,7 @@ Here's an example of a full use of the options from the `config.php` file:
     'logo' => function() {
         return site()->file('logo.png'); // or an asset, a URL or a files field: site()->logo()
     },
+    'url' => 'https://example.com',
     'path' => 'courier',
     'from' => [
         'address' => 'hello@example.com',

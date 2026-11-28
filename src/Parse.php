@@ -77,7 +77,7 @@ class Parse
     {
         $snippets = [];
 
-        foreach (['button', 'code', 'footer', 'header', 'layout', 'message', 'panel', 'subcopy', 'table'] as $snippet) {
+        foreach (['button', 'code', 'details', 'divider', 'element', 'footer', 'header', 'layout', 'message', 'image', 'panel', 'preheader', 'subcopy', 'table'] as $snippet) {
             $snippets['courier/'.$snippet] = dirname(__DIR__)."/snippets/{$type}/{$snippet}.php";
 
             // Kirby caches the resolved snippet files, which would

@@ -1,4 +1,4 @@
-<x-courier::message :logo="$logo">
+<x-courier::message :logo="$logo ?? null" :preheader="$preheader ?? null">
 # Hello Courier
 
 The body of your courier message.

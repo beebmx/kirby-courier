@@ -13,7 +13,7 @@ use Kirby\Cms\App;
  * Courier doesn't require kirby-blade: this class is only used when it's
  * installed and its `beebmx.kirby-blade.bootstrap` option is not disabled.
  */
-final class Blade
+class Blade
 {
     /**
      * The extension of Blade templates.

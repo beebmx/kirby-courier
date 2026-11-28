@@ -23,11 +23,11 @@
     <table>
       <tbody>
         <SettingRow :field="$t('beebmx.courier.panel.email.provider')" :value="provider || 'null'" />
-        <SettingRow field="Host" :value="isSmtp ? transport?.host || 'null' : $t('beebmx.courier.panel.email.na')" />
-        <SettingRow field="Port" :value="isSmtp ? transport?.port || 'null' : $t('beebmx.courier.panel.email.na')" />
-        <SettingRow field="Security" :value="isSmtp ? transport?.security || 'null' : $t('beebmx.courier.panel.email.na')" />
-        <SettingRow field="Auth" :value="isSmtp ? transport?.auth || 'null' : $t('beebmx.courier.panel.email.na')" />
-        <SettingRow field="Username" :value="isSmtp ? transport?.username || 'null' : $t('beebmx.courier.panel.email.na')" />
+        <SettingRow :field="$t('beebmx.courier.panel.email.host')" :value="isSmtp ? transport?.host || 'null' : $t('beebmx.courier.panel.email.na')" />
+        <SettingRow :field="$t('beebmx.courier.panel.email.port')" :value="isSmtp ? transport?.port || 'null' : $t('beebmx.courier.panel.email.na')" />
+        <SettingRow :field="$t('beebmx.courier.panel.email.security')" :value="isSmtp ? transport?.security || 'null' : $t('beebmx.courier.panel.email.na')" />
+        <SettingRow :field="$t('beebmx.courier.panel.email.auth')" :value="isSmtp ? transport?.auth || 'null' : $t('beebmx.courier.panel.email.na')" />
+        <SettingRow :field="$t('beebmx.courier.panel.email.username')" :value="isSmtp ? transport?.username || 'null' : $t('beebmx.courier.panel.email.na')" />
       </tbody>
     </table>
   </div>

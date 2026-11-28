@@ -1,0 +1,16 @@
+/* The buttons of the themes created before the Outlook buttons */
+
+.button {
+    border-radius: 5px;
+    color: #fff;
+    display: inline-block;
+    text-decoration: none;
+}
+
+.button-primary {
+    background-color: #1e3a8a;
+    border-bottom: 8px solid #1e3a8a;
+    border-left: 18px solid #1e3a8a;
+    border-right: 18px solid #1e3a8a;
+    border-top: 8px solid #1e3a8a;
+}

@@ -3,3 +3,15 @@ Title: Homepage
 ----
 
 Logo: more.jpg
+
+
+----
+
+Details:
+
+-
+  label: Order
+  value: "#1234"
+-
+  label: Total
+  value: $30.00

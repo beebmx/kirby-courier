@@ -2,6 +2,7 @@
 
 use Beebmx\KirbyCourier\Blade;
 use Beebmx\KirbyCourier\Mail\Message as Mail;
+use Beebmx\KirbyCourier\Notification\Element;
 use Beebmx\KirbyCourier\Notification\Message as Notification;
 use Beebmx\KirbyCourier\Parse;
 use Kirby\Email\Email;
@@ -95,7 +96,36 @@ describe('mail', function () {
     it('renders a custom blade template with data as plain text', function () {
         expect((new Mail)->template('blade')->data(['title' => 'Kirby'])->renderText()->toHtml())
             ->toContain('Blade courier template for: Kirby', 'Blade button', 'Blade panel', 'Blade row')
+            ->toContain('Blade button: https://example.com', '> Blade panel', "Content   | Price\n----------|------\nBlade row |  \$100")
             ->not->toContain('<table', 'panel-content');
+    });
+
+    it('renders the preheader slot of the template', function () {
+        $message = (new Mail)->template('blade-preheader');
+
+        expect($message->render()->toHtml())
+            ->toMatch('/<div class="preheader"[^>]*>Preview from the template/')
+            ->and($message->renderText()->toHtml())
+            ->toContain('Body of the message')
+            ->not->toContain('Preview from the template');
+    });
+
+    it('inherits the font instead of inlining it on every element', function () {
+        $html = (new Mail)->template('blade')->render()->toHtml();
+
+        expect(substr_count($html, 'font-family: -apple-system'))->toBe(2)
+            ->and($html)
+            ->toMatch('/<body[^>]*style="[^"]*font-family: -apple-system/')
+            ->toMatch('/<table class="wrapper"[^>]*style="[^"]*font-family: -apple-system/')
+            ->not->toContain('position: relative', '-premailer-');
+    });
+
+    it('sets the font of the cells for outlook without inlining it', function () {
+        $html = (new Mail)->template('blade')->render()->toHtml();
+
+        expect($html)
+            ->toMatch('/<!--\[if mso\]>\s*<style type="text\/css">\s*body, table, td, th, p, a, li, h1, h2, h3, blockquote \{\s*font-family: \'Segoe UI\', Arial, sans-serif !important;/')
+            ->not->toMatch('/style="[^"]*font-family: \'Segoe UI\', Arial/');
     });
 
     it('can switch between html and text components', function () {
@@ -136,9 +166,10 @@ describe('notification', function () {
             ->line('Outro line')
             ->salutation('Thank you!');
 
-        expect($message->render()->toHtml())
+        expect(copiedCode($message->render()->toHtml()))->toBe('000001')
+            ->and($message->render()->toHtml())
             ->toContain(
-                'Hello friend!', 'Intro line', '000001', 'code-content', 'button-error',
+                'Hello friend!', 'Intro line', '>1</span>', 'code-character', 'button-error',
                 'https://example.com', 'Outro line', 'Thank you!', 'If you\'re having trouble clicking the button',
             );
     });
@@ -181,9 +212,285 @@ describe('notification', function () {
             ->not->toMatch('/<img[^>]*\sonerror="/');
     });
 
+    it('keeps the urls of the markdown links', function () {
+        $message = (new Notification)
+            ->greeting('Hi [Ana](https://example.com/g?a=1&b=2)')
+            ->line('Read the [docs](https://example.com/d?a=1&b=2)')
+            ->salutation('See [you](https://example.com/s?a=1&b=2)');
+
+        expect($message->render()->toHtml())
+            ->toContain('href="https://example.com/g?a=1&amp;b=2"', 'href="https://example.com/d?a=1&amp;b=2"', 'href="https://example.com/s?a=1&amp;b=2"')
+            ->not->toContain('&amp;amp;')
+            ->and($message->renderText()->toHtml())
+            ->toContain('Hi Ana (https://example.com/g?a=1&b=2)', 'Read the docs (https://example.com/d?a=1&b=2)', 'See you (https://example.com/s?a=1&b=2)');
+    });
+
     it('escapes the notification lines', function () {
         expect((new Notification)->line('<script>alert(1)</script>')->render()->toHtml())
             ->not->toContain('<script>alert(1)</script>');
+    });
+
+    it('renders the preheader', function () {
+        $message = (new Notification)->preheader('Your <b> order')->line('Body line');
+
+        expect($message->render()->toHtml())
+            ->toMatch('/<body[^>]*>\s*<div class="preheader" style="[^"]*display: none;[^"]*">Your &lt;b&gt; order/')
+            ->and($message->renderText()->toHtml())
+            ->toContain('Body line')
+            ->not->toContain('Your <b> order');
+    });
+
+    it('does not render a preheader without one', function () {
+        expect((new Notification)->line('Body line')->render()->toHtml())
+            ->not->toContain('class="preheader"');
+    });
+});
+
+describe('button', function () {
+    beforeEach(function () {
+        App(blade: true);
+    });
+
+    it('renders the color and the outlook padding on the cell', function () {
+        $html = (new Mail)->template('blade-button')->data(['url' => 'https://example.com', 'color' => 'success', 'align' => 'center'])->render()->toHtml();
+
+        expect($html)
+            ->toMatch('/<td class="button-cell button-cell-success" align="center" style="[^"]*mso-padding-alt: 8px 18px;[^"]*background-color: #10b981;/')
+            ->toMatch('/<a href="https:\/\/example\.com" class="button button-success"[^>]*style="[^"]*padding: 8px 18px;[^"]*background-color: #10b981;/')
+            ->not->toMatch('/class="button button-success"[^>]*style="[^"]*border-(top|right|bottom|left):/');
+    });
+
+    it('aligns the button', function () {
+        expect((new Mail)->template('blade-button')->data(['url' => 'https://example.com', 'color' => 'primary', 'align' => 'right'])->render()->toHtml())
+            ->toMatch('/<table class="action" align="right"[^>]*>\s*<tr>\s*<td align="right"/')
+            ->and((new Mail)->template('blade-button')->data(['url' => 'https://example.com', 'color' => 'primary', 'align' => 'middle'])->render()->toHtml())
+            ->toMatch('/<table class="action" align="center"/');
+    });
+
+    it('makes the button full width on small screens', function () {
+        expect((new Mail)->template('blade-button')->data(['url' => 'https://example.com', 'color' => 'primary', 'align' => 'center'])->render()->toHtml())
+            ->toMatch('/@media only screen and \(max-width: 500px\) \{\s*\.button-table,\s*\.button \{\s*width: 100% !important;/');
+    });
+
+    it('keeps the buttons of the themes created before', function () {
+        $html = (new Mail)->template('blade-button')->theme('legacy')->data(['url' => 'https://example.com', 'color' => 'primary', 'align' => 'center'])->render()->toHtml();
+
+        expect($html)
+            ->toMatch('/<td class="button-cell button-cell-primary" align="center">/')
+            ->toMatch('/class="button button-primary"[^>]*style="[^"]*border-left: 18px solid #1e3a8a;/');
+    });
+});
+
+describe('divider', function () {
+    beforeEach(function () {
+        App(blade: true);
+    });
+
+    it('renders a line', function () {
+        $html = (new Mail)->template('blade-divider')->render()->toHtml();
+
+        expect($html)
+            ->toMatch('/<td class="divider-content" style="[^"]*padding: 24px 0;[^"]*">\s*<table[^>]*><tr><td class="divider-line" height="1" bgcolor="#e2e8f0" style="[^"]*height: 1px;[^"]*">(&nbsp;|\xC2\xA0)<\/td>/')
+            ->not->toContain('divider-label');
+    });
+
+    it('renders a line with a label and a custom space', function () {
+        $html = (new Mail)->template('blade-divider')->data(['label' => '**or**', 'space' => 8])->render()->toHtml();
+
+        expect($html)
+            ->toMatch('/<td class="divider-label" valign="middle" style="[^"]*white-space: nowrap;[^"]*"><strong[^>]*>or<\/strong><\/td>/')
+            ->and(substr_count($html, 'class="divider-line"'))->toBe(2)
+            ->and(substr_count($html, 'padding: 8px 0;'))->toBe(2);
+    });
+
+    it('renders the divider as text', function () {
+        expect((new Mail)->template('blade-divider')->renderText()->toHtml())
+            ->toContain("Before the divider\n\n---\n\nAfter the divider")
+            ->and((new Mail)->template('blade-divider')->data(['label' => 'or'])->renderText()->toHtml())
+            ->toContain("Before the divider\n\n--- or ---\n\nAfter the divider");
+    });
+});
+
+describe('details', function () {
+    beforeEach(function () {
+        App(blade: true);
+        $this->items = ['Order' => '#1234', 'Customer' => '<b>Ana</b>', 'Total' => '$30.00'];
+    });
+
+    it('renders the details as a table', function () {
+        expect((new Mail)->template('blade-details')->data(['items' => $this->items, 'total' => true, 'title' => 'Order **summary**'])->render()->toHtml())
+            ->toMatch('/<td class="details-title" colspan="2"[^>]*>Order <strong[^>]*>summary<\/strong>/')
+            ->toMatch('/<td class="details-label"[^>]*>Order<\/td>\s*<td class="details-value" align="right"[^>]*>#1234<\/td>/')
+            ->toMatch('/<td class="details-label details-total"[^>]*>Total<\/td>/')
+            ->toContain('&lt;b&gt;Ana&lt;/b&gt;');
+    });
+
+    it('renders the details from a structure field', function () {
+        expect((new Mail)->template('blade-details')->data(['items' => site()->homePage()->details()->toStructure()])->render()->toHtml())
+            ->toMatch('/<td class="details-label"[^>]*>Order<\/td>\s*<td class="details-value" align="right"[^>]*>#1234<\/td>/');
+    });
+
+    it('does not render the details without items', function () {
+        expect((new Mail)->template('blade-details')->render()->toHtml())
+            ->toContain('Before the details', 'After the details')
+            ->not->toContain('class="details"');
+    });
+
+    it('renders the details as text', function () {
+        expect((new Mail)->template('blade-details')->data(['items' => $this->items, 'title' => 'Order **summary**'])->renderText()->toHtml())
+            ->toContain("Before the details\n\nOrder summary\n\nOrder:    #1234\nCustomer: <b>Ana</b>\nTotal:    $30.00\n\nAfter the details");
+    });
+});
+
+describe('image', function () {
+    beforeEach(function () {
+        App(blade: true, roots: ['index' => dirname(fixtures('assets'))]);
+        $this->banner = site()->homePage()->file('banner.jpg');
+    });
+
+    it('renders an image from a file', function () {
+        expect((new Mail)->template('blade-image')->data(['src' => $this->banner])->render()->toHtml())
+            ->toMatch('/<img src="[^"]+\/banner\.jpg" alt="Spring collection" class="image-item" style="display: block; width: 100%; max-width: 1200px;[^"]*margin: 0 auto;/')
+            ->not->toContain('class="image-caption"', '<a href=');
+    });
+
+    it('fills the content with the image by default', function () {
+        expect((new Mail)->template('blade-image')->data(['src' => $this->banner])->render()->toHtml())
+            ->toMatch('/<img src="[^"]+\/banner\.jpg" alt="Spring collection" class="image-item" style="display: block; width: 100%; max-width: 1200px;/')
+            ->not->toMatch('/<img [^>]*\swidth="/')
+            ->and((new Mail)->template('blade-image')->data(['src' => $this->banner, 'width' => 300])->render()->toHtml())
+            ->toMatch('/<img [^>]*width="300"[^>]*style="display: block; max-width: 100%;/');
+    });
+
+    it('renders an image from a url and an asset', function () {
+        expect((new Mail)->template('blade-image')->data(['src' => 'https://example.com/a.png?b=1&c=2', 'alt' => 'A "banner"'])->render()->toHtml())
+            ->toMatch('/<img src="https:\/\/example\.com\/a\.png\?b=1&amp;c=2" alt="A &quot;banner&quot;"/')
+            ->and((new Mail)->template('blade-image')->data(['src' => asset('assets/photo.jpg'), 'width' => 200])->render()->toHtml())
+            ->toMatch('/<img src="[^"]+\/photo-400x\.jpg" width="200"/');
+    });
+
+    it('links the image and adds its caption', function () {
+        expect((new Mail)->template('blade-image')->data([
+            'src' => $this->banner,
+            'url' => 'https://example.com/shop',
+            'caption' => 'Our **new** collection',
+            'align' => 'right',
+        ])->render()->toHtml())
+            ->toMatch('/<a href="https:\/\/example\.com\/shop" target="_blank" rel="noopener"[^>]*><img [^>]*margin: 0 0 0 auto;[^>]*><\/a>/')
+            ->toMatch('/<td class="image-caption" align="right"[^>]*>\s*Our <strong[^>]*>new<\/strong> collection/');
+    });
+
+    it('does not render an image without a source', function () {
+        expect((new Mail)->template('blade-image')->render()->toHtml())
+            ->toContain('Before the image', 'After the image')
+            ->not->toContain('class="image"');
+    });
+
+    it('renders absolute urls when the site has no domain', function () {
+        App(
+            blade: true,
+            roots: ['index' => dirname(fixtures('assets'))],
+            options: ['url' => '/', 'beebmx.courier.url' => 'https://mail.example.com']
+        );
+
+        $message = (new Mail)->template('blade-image')->data(['src' => site()->homePage()->file('banner.jpg')]);
+
+        expect($message->render()->toHtml())
+            ->toMatch('/<img src="https:\/\/mail\.example\.com\/media\/pages\/home\/[^"]+\/banner\.jpg"/')
+            ->toMatch('/<a href="https:\/\/mail\.example\.com\/?"/')
+            ->toMatch('/<img src="https:\/\/mail\.example\.com\/media\/plugins\/beebmx\/kirby-courier\/logo-400\.png"/')
+            ->not->toMatch('/(src|href)="\//')
+            ->and($message->renderText()->toHtml())
+            ->toStartWith('Site Title: https://mail.example.com');
+    });
+
+    it('renders the image as text', function () {
+        expect((new Mail)->template('blade-image')->data([
+            'src' => $this->banner,
+            'url' => 'https://example.com/shop',
+            'caption' => 'Our **new** collection',
+        ])->renderText()->toHtml())
+            ->toContain("Before the image\n\nSpring collection (https://example.com/shop)\n\nOur new collection\n\nAfter the image");
+    });
+});
+
+describe('elements', function () {
+    beforeEach(function () {
+        App(blade: true, roots: ['index' => dirname(fixtures('assets'))]);
+        $this->banner = site()->homePage()->file('banner.jpg');
+    });
+
+    it('adds the elements in the order they are called', function () {
+        $message = (new Notification)
+            ->line('First line')
+            ->image($this->banner)
+            ->details(['Order' => '#1234'])
+            ->code('123 456')
+            ->action('Track order', 'https://example.com/t')
+            ->divider()
+            ->line('Last line');
+
+        expect($message->introLines)->toHaveCount(3)
+            ->and($message->introLines[1])->toBeInstanceOf(Element::class)
+            ->and($message->introLines[1]->type)->toBe('image')
+            ->and($message->outroLines)->toHaveCount(2)
+            ->and($message->outroLines[0]->type)->toBe('divider');
+
+        preg_match_all('/class="(image|details|code|action|divider)"/', $message->render()->toHtml(), $matches);
+
+        expect($matches[1])->toBe(['image', 'details', 'code', 'action', 'divider']);
+    });
+
+    it('renders an image', function () {
+        $html = (new Notification)->image($this->banner, 'Banner', 300, 'https://example.com/shop', 'Our **new** <b>collection</b>', 'right')->render()->toHtml();
+
+        expect($html)
+            ->toMatch('/<a href="https:\/\/example\.com\/shop"[^>]*><img src="[^"]+\/banner-600x\.jpg" width="300" alt="Banner"[^>]*margin: 0 0 0 auto;/')
+            ->toMatch('/<td class="image-caption" align="right"[^>]*>\s*Our <strong[^>]*>new<\/strong> &lt;b&gt;collection&lt;\/b&gt;/');
+    });
+
+    it('renders the details', function () {
+        $html = (new Notification)->details(site()->homePage()->details()->toStructure(), total: true, title: 'Order <b>summary</b>')->render()->toHtml();
+
+        expect($html)
+            ->toMatch('/<td class="details-title" colspan="2"[^>]*>Order &lt;b&gt;summary&lt;\/b&gt;<\/td>/')
+            ->toMatch('/<td class="details-label"[^>]*>Order<\/td>/')
+            ->toMatch('/<td class="details-label details-total"[^>]*>Total<\/td>/');
+    });
+
+    it('renders a divider', function () {
+        $html = (new Notification)->divider('or', 8)->render()->toHtml();
+
+        expect($html)
+            ->toMatch('/<td class="divider-label"[^>]*>or<\/td>/')
+            ->and(substr_count($html, 'padding: 8px 0;'))->toBe(2);
+    });
+
+    it('renders the elements as text', function () {
+        expect((new Notification)
+            ->line('First line')
+            ->image($this->banner, url: 'https://example.com/shop', caption: 'Our collection')
+            ->details(['Order' => '#1234', 'Total' => '$30.00'], title: 'Order summary')
+            ->divider('or')
+            ->line('Last line')
+            ->renderText()
+            ->toHtml())
+            ->toContain(implode("\n", [
+                'First line',
+                '',
+                'Spring collection (https://example.com/shop)',
+                '',
+                'Our collection',
+                '',
+                'Order summary',
+                '',
+                'Order: #1234',
+                'Total: $30.00',
+                '',
+                '--- or ---',
+                '',
+                'Last line',
+            ]));
     });
 });
 

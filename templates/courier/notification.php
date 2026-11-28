@@ -1,8 +1,8 @@
 <?php
 /**
  * @var Kirby\Cms\App $kirby
- * @var array $introLines
- * @var array $outroLines
+ * @var list<string|Beebmx\KirbyCourier\Notification\Element> $introLines
+ * @var list<string|Beebmx\KirbyCourier\Notification\Element> $outroLines
  * @var string $actionText
  * @var string $actionUrl
  * @var string $code
@@ -14,18 +14,23 @@
  * @var string $subject
  */
 ?>
-<?php snippet('courier/message', ['logo' => $logo ?? null], slots: true) ?>
+<?php snippet('courier/message', ['logo' => $logo ?? null, 'preheader' => $preheader ?? null], slots: true) ?>
 <?php slot('body') ?>
 <?php /*-- Greeting --*/ ?>
 <?php if (! empty($greeting)): ?>
-# <?= esc($greeting) ?>
+# <?= Beebmx\KirbyCourier\Markdown::escape($greeting) ?>
 <?php endif ?>
 
 <?php /*-- Intro Lines --*/ ?>
 <?php foreach ($introLines as $line): ?>
-<?= esc($line) ?>
+<?php if ($line instanceof Beebmx\KirbyCourier\Notification\Element): ?>
+<?php snippet('courier/element', ['element' => $line]) ?>
+
+<?php else: ?>
+<?= Beebmx\KirbyCourier\Markdown::escape($line) ?>
 
 
+<?php endif ?>
 <?php endforeach; ?>
 
 <?php /*-- Code --*/ ?>
@@ -49,14 +54,19 @@
 
 <?php /*-- Outro Lines --*/ ?>
 <?php foreach ($outroLines as $line): ?>
-<?= esc($line) ?>
+<?php if ($line instanceof Beebmx\KirbyCourier\Notification\Element): ?>
+<?php snippet('courier/element', ['element' => $line]) ?>
+
+<?php else: ?>
+<?= Beebmx\KirbyCourier\Markdown::escape($line) ?>
 
 
+<?php endif ?>
 <?php endforeach; ?>
 
 <?php /*-- Salutation --*/ ?>
 <?php if (! empty($salutation)): ?>
-<?= esc($salutation) ?>
+<?= Beebmx\KirbyCourier\Markdown::escape($salutation) ?>
 <?php else: ?>
 <?= option('beebmx.courier.message.salutation', 'Regards') ?>,
 <?= option('beebmx.courier.message.brand_name', site()->title()->or('Courier')) ?>

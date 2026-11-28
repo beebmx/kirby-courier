@@ -1,6 +1,5 @@
 <?php
 
-use Beebmx\KirbyCourier\Actions\SendTestEmail;
 use Kirby\Cms\App;
 use Kirby\Email\Email;
 use Kirby\Exception\PermissionException;
@@ -9,13 +8,6 @@ beforeEach(function () {
     Email::$debug = true;
     Email::$emails = [];
 });
-
-function courierView(App $kirby): array
-{
-    $area = (require dirname(__DIR__, 2).'/extensions/areas.php')['courier']($kirby);
-
-    return $area['views'][0]['action']();
-}
 
 describe('area', function () {
     it('is not available for guests', function () {
@@ -69,22 +61,6 @@ describe('area', function () {
     });
 });
 
-function testEmail(array $email = ['email' => 'john@doe.co'], array $options = [], string $role = 'admin', array $roles = [], bool $login = true): array
-{
-    $kirby = App(
-        options: $options,
-        users: ['email' => 'jane@doe.co', 'role' => $role],
-        request: ['query' => $email],
-        roles: $roles,
-    );
-
-    if ($login) {
-        $kirby->impersonate('jane@doe.co');
-    }
-
-    return (new SendTestEmail)($kirby);
-}
-
 describe('test email', function () {
     it('validates the email address', function () {
         expect(testEmail(['email' => 'invalid']))
@@ -105,6 +81,53 @@ describe('test email', function () {
             ->subject()->toBe('Test Email')
             ->and(Email::$emails[0]->body()->html())
             ->toContain('This is a test email.', 'http://example.com/panel');
+    });
+
+    it('sends a sample of the courier emails by default', function () {
+        testEmail();
+
+        expect(Email::$emails[0]->body()->html())
+            ->toContain('class="preheader"', 'This is a test email.', 'class="details"', 'class="divider"', 'http://example.com/panel')
+            ->and(Email::$emails[0]->body()->text())
+            ->toContain('Details', 'Site:', 'User:', 'If you can read this email, your email settings are working.');
+    });
+
+    it('sends the sample for an unknown type', function () {
+        testEmail(['email' => 'john@doe.co', 'type' => 'unknown']);
+
+        expect(Email::$emails[0])->subject()->toBe('Test Email');
+    });
+
+    it('sends the login code email of the courier challenge with a sample code', function () {
+        $response = testEmail(['email' => 'john@doe.co', 'type' => 'login']);
+
+        expect($response)
+            ->success->toBeFalse()
+            ->and(Email::$emails)->toHaveCount(1)
+            ->and(Email::$emails[0])
+            ->to()->toEqual(['john@doe.co' => ''])
+            ->subject()->toBe('Your login code')
+            ->and(Email::$emails[0]->body()->html())
+            ->toContain('code-content', 'login code', '10 minutes')
+            ->and(sentCode())
+            ->toMatch('/^\d{3} \d{3}$/')
+            ->and(App::instance()->session()->get('kirby.challenge.type'))
+            ->toBeNull();
+    });
+
+    it('sends the password reset code email of the courier challenge with a sample code', function () {
+        testEmail(['email' => 'john@doe.co', 'type' => 'password-reset']);
+
+        expect(Email::$emails[0])
+            ->subject()->toBe('Your password reset code')
+            ->and(Email::$emails[0]->body()->html())
+            ->toContain('code-content', 'password reset code');
+    });
+
+    it('uses the timeout of the challenges in the code emails', function () {
+        testEmail(['email' => 'john@doe.co', 'type' => 'login'], options: ['auth' => ['challenge' => ['timeout' => 300]]]);
+
+        expect(Email::$emails[0]->body()->html())->toContain('5 minutes');
     });
 
     it('can not be sent by guests', function () {

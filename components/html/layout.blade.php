@@ -19,13 +19,22 @@ width: 100% !important;
 }
 
 @media only screen and (max-width: 500px) {
+.button-table,
 .button {
 width: 100% !important;
 }
 }
 </style>
+<!--[if mso]>
+<style type="text/css">
+body, table, td, th, p, a, li, h1, h2, h3, blockquote {
+font-family: 'Segoe UI', Arial, sans-serif !important;
+}
+</style>
+<![endif]-->
 </head>
 <body>
+{{ $preheader ?? '' }}
 
 <table class="wrapper" width="100%" cellpadding="0" cellspacing="0" role="presentation">
 <tr>
@@ -36,11 +45,11 @@ width: 100% !important;
 <!-- Email Body -->
 <tr>
 <td class="body" width="100%" cellpadding="0" cellspacing="0" style="border: hidden !important;">
-<table class="inner-body" align="center" width="570" cellpadding="0" cellspacing="0" role="presentation">
+<table class="inner-body" align="center" width="620" cellpadding="0" cellspacing="0" role="presentation">
 <!-- Body content -->
 <tr>
 <td class="content-cell">
-{!! kirbytext($slot) !!}
+{!! \Kirby\Cms\App::instance()->kirbytext($slot) !!}
 
 {{ $subcopy ?? '' }}
 </td>
