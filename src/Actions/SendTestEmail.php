@@ -4,24 +4,14 @@ declare(strict_types=1);
 
 namespace Beebmx\KirbyCourier\Actions;
 
-use Beebmx\KirbyCourier\CourierChallenge;
-use Beebmx\KirbyCourier\Notification\Message;
+use Beebmx\KirbyCourier\Panel\TestEmail;
 use Kirby\Cms\App;
-use Kirby\Cms\User;
-use Kirby\Email\Email;
-use Kirby\Exception\PermissionException;
 use Kirby\Toolkit\I18n;
-use Kirby\Toolkit\Str;
 use Kirby\Toolkit\V;
 use Throwable;
 
-class SendTestEmail
+class SendTestEmail extends PanelAction
 {
-    public const array TYPES = ['sample', 'login', 'password-reset'];
-
-    /**
-     * @throws PermissionException If the Courier area is disabled or the user can't access it
-     */
     public function __invoke(App $kirby): array
     {
         $this->authorize($kirby);
@@ -35,78 +25,32 @@ class SendTestEmail
             ];
         }
 
-        $type = in_array($kirby->request()->get('type'), self::TYPES, true)
-            ? $kirby->request()->get('type')
-            : 'sample';
-
         try {
-            $success = match ($type) {
-                'sample' => $this->sample($kirby, $email),
-                default => $this->challenge($kirby, $email, $type),
-            };
-        } catch (Throwable) {
-            $success = false;
+            $success = (new TestEmail($kirby, $email, $kirby->request()->get('type')))
+                ->message()
+                ->send()
+                ->isSent();
+        } catch (Throwable $exception) {
+            return $this->failed($exception->getMessage());
         }
 
-        return [
-            'success' => $success,
-            'message' => $success
-                ? I18n::translate('beebmx.courier.panel.email.sent', 'The test email has been sent successfully.')
-                : I18n::translate('beebmx.courier.panel.email.sent.failed', 'Something went wrong while sending the test email.'),
-        ];
-    }
-
-    protected function sample(App $kirby, string $email): bool
-    {
-        return (new Message)
-            ->to($email)
-            ->subject(I18n::translate('beebmx.courier.panel.email.subject', 'Test Email'))
-            ->preheader(I18n::translate('beebmx.courier.panel.email.preheader', 'A sample of the emails sent with Courier'))
-            ->line(I18n::translate('beebmx.courier.panel.email.message', 'This is a test email.'))
-            ->details([
-                I18n::translate('view.site', 'Site') => (string) $kirby->site()->title()->or('Courier'),
-                I18n::translate('user', 'User') => (string) $kirby->user()?->nameOrEmail(),
-                I18n::translate('date', 'Date') => date('Y-m-d H:i'),
-            ], title: I18n::translate('beebmx.courier.panel.email.details', 'Details'))
-            ->action('Panel', $kirby->url('panel'))
-            ->divider(label: 'Testing email')
-            ->line(I18n::translate('beebmx.courier.panel.email.outro', 'If you can read this email, your email settings are working.'))
-            ->salutation(I18n::translate('beebmx.courier.panel.email.salutation', 'Good bye!'))
-            ->send()
-            ->isSent();
-    }
-
-    protected function challenge(App $kirby, string $email, string $mode): bool
-    {
-        $recipient = new User([
-            'email' => $email,
-            'name' => (string) $kirby->user()?->name(),
-            'language' => $kirby->user()?->language(),
-        ]);
-
-        $challenge = new class($recipient, 'courier', $mode, (int) $kirby->auth()->challenges()->timeout()) extends CourierChallenge
-        {
-            public function preview(string $code): void
-            {
-                $this->send($code);
-            }
-        };
-
-        $code = Str::random(6, 'num');
-        $challenge->preview(substr($code, 0, 3).' '.substr($code, 3, 3));
-
-        return Email::$debug === false;
+        return $success ? [
+            'success' => true,
+            'message' => I18n::translate('beebmx.courier.panel.email.sent', 'The test email has been sent successfully.'),
+        ] : $this->failed();
     }
 
     /**
-     * @throws PermissionException
+     * The reason of the failure, like the SMTP error, helps to fix the settings:
+     * only users with access to the Courier area get here
      */
-    protected function authorize(App $kirby): void
+    protected function failed(string $reason = ''): array
     {
-        if ($kirby->option('beebmx.courier.panel') === false) {
-            throw new PermissionException(key: 'access.view');
-        }
+        $message = I18n::translate('beebmx.courier.panel.email.sent.failed', 'Something went wrong while sending the test email.');
 
-        $kirby->panel()->access()->area('courier', throws: true);
+        return [
+            'success' => false,
+            'message' => trim($message.' '.$reason),
+        ];
     }
 }

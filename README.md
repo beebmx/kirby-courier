@@ -578,9 +578,27 @@ the passkey or the authenticator app verifies the user.
 When a user enables the email two-factor authentication in the `Security` settings of their account, the confirmation code is sent
 with a `Courier` notification message too, as long as the `courier` challenge is enabled.
 
+### Sender
+
+The code emails are sent from the `beebmx.courier.from` address and name, like every other `Courier` email.
+To send them from another address, set the `auth.challenge.email` options of Kirby:
+
+```php
+'auth' => [
+    'challenge' => [
+        'email' => [
+            'from' => 'security@example.com',
+            'fromName' => 'Example security',
+        ],
+    ],
+],
+```
+
 ## Testing email
 
-`Courier` comes out of the box with a panel `area` to help you test your email messages. Choose the email to send:
+`Courier` comes out of the box with a panel `area` to help you test your email messages and check your email settings.
+
+Choose the email in the header of the area:
 
 | Email                                    | Description                                                                                  |
 |------------------------------------------|----------------------------------------------------------------------------------------------|
@@ -588,7 +606,28 @@ with a `Courier` notification message too, as long as the `courier` challenge is
 | Login code (2FA)                         | The login code email of the `courier` challenge, also sent for the two-factor authentication |
 | Password reset code                      | The password reset code email of the `courier` challenge                                     |
 
-The code emails are sent to the given address with a sample code: no code is created, so it can't be used to log in.
+- **Preview** shows the email as it would be received, with its sender and subject, in its HTML and text versions. Nothing is sent.
+- **Send email** sends it to the given address. When it fails, the notification tells why, like the error of the SMTP server.
+
+The code emails use a sample code: no code is created, so it can't be used to log in.
+
+### Settings
+
+Below, the area shows the settings that are really used to send the emails, with a warning for the ones that would fail or end up as spam:
+
+| Settings          | Shows                                                                                                                                       |
+|-------------------|---------------------------------------------------------------------------------------------------------------------------------------------|
+| Courier settings  | The logo, the from name and address, the `courier` challenge and the sender of the code emails. Warns about the example address, invalid addresses, senders that are not on the domain of the provider, and a `courier` challenge that is not enabled or is enabled next to `email`. |
+| Email settings    | The provider and only its own settings: `mail()`, `SMTP`, or `Mailgun` and `Resend` with [kirby-email-plus](https://github.com/beebmx/kirby-email-plus). |
+
+The SMTP settings show what Kirby really uses, like `ssl` when the security is not set, or the security detected from the port when it's `true`.
+Passwords and API keys are never sent to the Panel, they're only shown as configured or missing.
+
+The `Courier challenge` row tells if Kirby really sends the login and password reset codes with `Courier`, as the preview shows them,
+and how long the codes are valid (the `auth.challenge.timeout` option). Without the `courier` challenge in the `auth.challenges` option, Kirby sends them as a plain email.
+
+With a local SMTP server (`localhost`, `127.0.0.1`, `::1`, or a `.test`, `.local` or `.ddev.site` host, like the one of Herd, Mailpit or DDEV),
+or a site in local development, both detected like Kirby does it, the missing credentials and the domain of the senders are not a warning.
 
 You can change the `label` and `icon` from the `config.php` file.
 ```php
@@ -622,8 +661,8 @@ If this option is not for you or all your users, you can disable it completely w
 ```
 
 > [!NOTE]
-> The same rules protect the API route that sends the test email: it only works for logged-in users
-> with access to the `courier` area, and it's disabled together with the `panel` option.
+> The same rules protect the API routes that preview and send the test email: they only work for logged-in users
+> with access to the `courier` area, and they're disabled together with the `panel` option.
 
 ## Escaping
 
@@ -641,8 +680,8 @@ If you need `HTML` in your message, create a `Mail` message with your own templa
 | beebmx.courier.logo                                  | `Closure`,`string`,`null` |         null         | Set your own logo in every message.                        |
 | beebmx.courier.url                                   |     `string`,`null`       |         null         | The base for the URLs of files and assets when Kirby doesn't know the domain (CLI, queues). |
 | beebmx.courier.path                                  |         `string`          |       courier        | Set a path where the `templates` and `themes` are located. |
-| beebmx.courier.from.address                          |           `int`           |          4           | Set the default `form.address` for every message.          |
-| beebmx.courier.from.name                             |           `int`           |          2           | Set the default `form.name` for every message.             |
+| beebmx.courier.from.address                          |         `string`          |  hello@example.com   | Set the default `from.address` for every message.          |
+| beebmx.courier.from.name                             |         `string`          |       Example        | Set the default `from.name` for every message.             |
 | beebmx.courier.message.greeting                      |         `string`          |        Hello!        | Set the default `message.greeting` for every message.      |
 | beebmx.courier.message.rights                        |         `string`          | All rights reserved. | Set the default `message.rights` for every message.        |
 | beebmx.courier.message.salutation                    |         `string`          |       Regards        | Set the default `message.salutation` for every message.    |
@@ -655,8 +694,9 @@ If you need `HTML` in your message, create a `Mail` message with your own templa
 | beebmx.courier.challenge.email.login.after           |         `?string`         |         null         | Set the text after `code` for login message.               |
 | beebmx.courier.challenge.email.password-reset.before |         `?string`         |         null         | Set the text before `code` for password-reset message.     |
 | beebmx.courier.challenge.email.password-reset.after  |         `?string`         |         null         | Set the text after `code` for password-reset message.      |
-| beebmx.courier.panel.label                           |         `string`          |       Courier        | Set a path where the `templates` and `themes` are located. |
-| beebmx.courier.panel.icon                            |         `string`          |        email         | Set a path where the `templates` and `themes` are located. |
+| beebmx.courier.panel                                 |     `array`,`false`       |                      | Set `false` to disable the panel `area`.                   |
+| beebmx.courier.panel.label                           |         `string`          |       Courier        | Set the label of the panel `area`.                         |
+| beebmx.courier.panel.icon                            |         `string`          |        email         | Set the icon of the panel `area`.                          |
 
 Here's an example of a full use of the options from the `config.php` file:
 

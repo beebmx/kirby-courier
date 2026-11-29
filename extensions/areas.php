@@ -1,9 +1,9 @@
 <?php
 
 use Beebmx\KirbyCourier\CourierChallengeDrawer;
-use Beebmx\KirbyCourier\Logo;
+use Beebmx\KirbyCourier\Panel\Courier;
+use Beebmx\KirbyCourier\Panel\Provider;
 use Kirby\Cms\App;
-use Kirby\Toolkit\A;
 
 return [
     'account' => fn (): array => [
@@ -35,16 +35,8 @@ return [
                     'title' => $kirby->option('beebmx.courier.panel.label', 'Courier'),
                     'props' => [
                         'user' => $kirby->user()->toArray(),
-                        // never expose credentials like the SMTP password to the Panel
-                        'transport' => A::get(
-                            (array) $kirby->option('email.transport', []),
-                            ['type', 'host', 'port', 'security', 'auth', 'username']
-                        ),
-                        'plus' => $kirby->option('beebmx.email-plus.type'),
-                        'courier' => array_merge(
-                            ['logo' => Logo::url($kirby->option('beebmx.courier.logo'))],
-                            ['from' => $kirby->option('beebmx.courier.from')],
-                        ),
+                        'courier' => (new Courier($kirby))->toArray(),
+                        'provider' => (new Provider($kirby))->toArray(),
                     ],
                 ],
             ]],

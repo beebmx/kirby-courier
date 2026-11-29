@@ -3,7 +3,7 @@
   "description": "Courier offers a convenient and painless solution for creating emails tailored for your Kirby website.",
   "license": "MIT",
   "type": "kirby-plugin",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "homepage": "https://github.com/beebmx/kirby-courier",
   "keywords": [
     "mail",

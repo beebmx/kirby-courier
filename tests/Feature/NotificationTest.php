@@ -1,5 +1,6 @@
 <?php
 
+use Beebmx\KirbyCourier\Blade;
 use Beebmx\KirbyCourier\Notification\Element;
 use Beebmx\KirbyCourier\Notification\Message;
 use Kirby\Cms\App;
@@ -472,6 +473,18 @@ describe('notification', function () {
         expect(copiedCode($this->message->render()->toHtml()))
             ->toBe('1234&5');
     });
+
+    it('keeps code HTML within the email line limit without adding copied whitespace', function (bool $blade, string $code) {
+        App(blade: $blade);
+
+        $html = (new Message)->code($code)->render()->toHtml();
+        preg_match('/class="code-content"[^>]*>(.*?)<\/td>/s', $html, $matches);
+
+        expect(max(array_map('strlen', preg_split('/\R/', $matches[1]))))->toBeLessThanOrEqual(998)
+            ->and(copiedCode($html))->toBe(str_replace(' ', '', $code))
+            ->and($matches[1])->toContain('border: #cbd5e1 solid 1px;');
+    })->with(fn () => Blade::isAvailable() ? [false, true] : [false])
+        ->with(['123456', '123 456', '123 4&5']);
 });
 
 describe('plain', function () {

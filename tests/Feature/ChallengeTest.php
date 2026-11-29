@@ -71,8 +71,8 @@ it('creates a login code', function () {
         ->and(Email::$emails)
         ->toHaveCount(1)
         ->and(Email::$emails[0])
-        ->from()->toEqual('noreply@example.com')
-        ->fromName()->toEqual('Site Title')
+        ->from()->toEqual('hello@example.com')
+        ->fromName()->toEqual('Example')
         ->to()->toEqual(['john@doe.co' => ''])
         ->subject()->toEqual('Your login code')
         ->and(Email::$emails[0]->body()->html())
@@ -90,6 +90,32 @@ it('creates a login code', function () {
         ->not->toEqual($code);
 });
 
+it('sends the codes from the courier sender', function () {
+    $kirby = App(options: ['beebmx.courier.from' => ['address' => 'no-reply@doe.co', 'name' => 'Doe']], users: ['email' => 'john@doe.co']);
+
+    sendChallenge(challenge($kirby->user('john@doe.co')));
+
+    expect(Email::$emails[0])
+        ->from()->toEqual('no-reply@doe.co')
+        ->fromName()->toEqual('Doe');
+});
+
+it('sends the codes from the sender of kirby when it is set', function () {
+    $kirby = App(
+        options: [
+            'beebmx.courier.from' => ['address' => 'no-reply@doe.co', 'name' => 'Doe'],
+            'auth' => ['challenge' => ['email' => ['from' => 'codes@doe.co', 'fromName' => 'Doe codes']]],
+        ],
+        users: ['email' => 'john@doe.co'],
+    );
+
+    sendChallenge(challenge($kirby->user('john@doe.co')));
+
+    expect(Email::$emails[0])
+        ->from()->toEqual('codes@doe.co')
+        ->fromName()->toEqual('Doe codes');
+});
+
 it('creates a pasword-reset code', function () {
     $pending = challenge($this->user, 'password-reset')->create();
     $code = sentCode();
@@ -99,8 +125,8 @@ it('creates a pasword-reset code', function () {
         ->and(Email::$emails)
         ->toHaveCount(1)
         ->and(Email::$emails[0])
-        ->from()->toEqual('noreply@example.com')
-        ->fromName()->toEqual('Site Title')
+        ->from()->toEqual('hello@example.com')
+        ->fromName()->toEqual('Example')
         ->to()->toEqual(['john@doe.co' => ''])
         ->subject()->toEqual('Your password reset code')
         ->and(Email::$emails[0]->body()->html())

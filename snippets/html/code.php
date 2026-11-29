@@ -5,8 +5,8 @@
 <?php foreach (Code::characters($slot) as $character): ?>
 <?php if ($character === ' '): ?>
 <span class="code-separator"></span><?php else: ?>
-<span class="code-character"><?= esc($character) ?></span><?php endif ?>
-<?php endforeach ?>
+<span class="code-character"><?= esc($character) ?></span><?php endif ?><!--
+--><?php endforeach ?>
 </td>
 </tr>
 </table>

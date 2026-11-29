@@ -30,9 +30,39 @@ class CourierChallenge extends EmailChallenge
     }
 
     /**
+     * The `auth.challenge.email.from` option of Kirby, or the from address of Courier
+     */
+    protected function senderFrom(): string
+    {
+        return $this->kirby->option(
+            'auth.challenge.email.from',
+            $this->kirby->option('beebmx.courier.from.address', 'hello@example.com')
+        );
+    }
+
+    /**
+     * The `auth.challenge.email.fromName` option of Kirby, or the from name of Courier
+     */
+    protected function senderFromName(): string
+    {
+        return $this->kirby->option(
+            'auth.challenge.email.fromName',
+            $this->kirby->option('beebmx.courier.from.name', 'Example')
+        );
+    }
+
+    /**
      * Sends the email with the code to the user
      */
     protected function send(string $code): void
+    {
+        $this->message($code)->send();
+    }
+
+    /**
+     * The email with the code for the user
+     */
+    protected function message(string $code): Message
     {
         // use the login templates for 2FA
         $mode = match ($this->mode) {
@@ -66,7 +96,7 @@ class CourierChallenge extends EmailChallenge
             ], $language)
         );
 
-        (new Message)
+        return (new Message)
             ->theme($this->kirby->option('beebmx.courier.challenge.theme', 'default'))
             ->from($this->senderFrom(), $this->senderFromName())
             ->to($this->user->email())
@@ -75,7 +105,6 @@ class CourierChallenge extends EmailChallenge
             ->line($before)
             ->code($code)
             ->line($after)
-            ->salutation((string) $this->kirby->site()->title())
-            ->send();
+            ->salutation((string) $this->kirby->site()->title());
     }
 }

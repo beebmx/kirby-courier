@@ -1,29 +1,30 @@
 <script setup>
+  import { ref } from 'vue'
+  import EmailControls from '../Sections/EmailControls.vue'
   import EmailSender from '../Sections/EmailSender.vue'
-  import SettingsCourier from '../Sections/SettingsCourier.vue'
-  import SettingsProvider from '../Sections/SettingsProvider.vue'
+  import Settings from '../Sections/Settings.vue'
 
   const props = defineProps({
-    courier: Object,
-    transport: Object,
+    courier: Array,
+    provider: Array,
     user: Object,
-    plus: {
-      type: String,
-      default: null,
-    },
   })
+
+  const type = ref('sample')
 </script>
 
 <template>
   <k-panel-inside>
-    <k-header>{{ $t('email') }}</k-header>
+    <k-header>
+      {{ $t('email') }}
 
-    <EmailSender :user="props.user" />
-    <SettingsCourier :settings="props.courier" />
-    <SettingsProvider :transport="props.transport" :plus="props.plus" />
+      <template #buttons>
+        <EmailControls v-model:type="type" />
+      </template>
+    </k-header>
+
+    <EmailSender :user="props.user" :type="type" />
+    <Settings :headline="$t('beebmx.courier.panel.settings.courier')" :settings="props.courier" />
+    <Settings :headline="$t('beebmx.courier.panel.settings.provider')" :settings="props.provider" />
   </k-panel-inside>
 </template>
-
-<style scoped>
-  /**/
-</style>

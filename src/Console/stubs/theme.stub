@@ -373,7 +373,7 @@ img {
 
 .code-separator {
     display: inline-block;
-    width: 8px;
+    width: 16px;
 }
 
 /* Utilities */

@@ -2,15 +2,19 @@
 
 use Beebmx\KirbyBlade\Application;
 use Beebmx\KirbyBlade\Template;
+use Beebmx\KirbyCourier\Actions\PreviewTestEmail;
 use Beebmx\KirbyCourier\Actions\SendTestEmail;
 use Beebmx\KirbyCourier\Blade;
 use Beebmx\KirbyCourier\CourierChallenge;
 use Beebmx\KirbyCourier\CourierChallengeDrawer;
+use Beebmx\KirbyCourier\Panel\Courier;
+use Beebmx\KirbyCourier\Panel\Provider;
 use Kirby\Cms\App as Kirby;
 use Kirby\Cms\User;
 use Kirby\Email\Email;
 use Kirby\Filesystem\Dir;
 use Kirby\Filesystem\F;
+use Kirby\Plugin\Plugin;
 use Tests\TestCase;
 
 /*
@@ -164,14 +168,58 @@ function courierView(Kirby $kirby): array
 }
 
 /**
+ * Returns the email settings of the Courier area by label, with kirby-email-plus installed or not:
+ * the plugins of Kirby are static, so it's always removed again
+ */
+function providerSettings(array $transport = [], array $plus = [], bool $installed = false, string $domain = 'example.com'): array
+{
+    $kirby = App(options: ['email' => ['transport' => $transport], 'beebmx.email-plus' => $plus], domain: $domain);
+    $plugins = $kirby->plugins();
+
+    if ($installed) {
+        $kirby->plugins([...$plugins, 'beebmx/email-plus' => new Plugin('beebmx/email-plus', root: fixtures('site'))]);
+    }
+
+    try {
+        return array_column((new Provider($kirby))->toArray(), null, 'label');
+    } finally {
+        $kirby->plugins($plugins);
+    }
+}
+
+/**
+ * Returns the Courier settings of the Courier area by label
+ */
+function courierSettings(array $options = []): array
+{
+    return array_column((new Courier(App(options: $options)))->toArray(), null, 'label');
+}
+
+/**
  * Sends the test email of the Panel area as an admin (or the given role)
  */
 function testEmail(array $email = ['email' => 'john@doe.co'], array $options = [], string $role = 'admin', array $roles = [], bool $login = true): array
 {
+    return (new SendTestEmail)(panelApp($email, $options, $role, $roles, $login));
+}
+
+/**
+ * Previews the test email of the Panel area as an admin (or the given role)
+ */
+function previewEmail(array $request = ['type' => 'sample'], array $options = [], string $role = 'admin', array $roles = [], bool $login = true): array
+{
+    return (new PreviewTestEmail)(panelApp($request, $options, $role, $roles, $login));
+}
+
+/**
+ * Returns an App for the API actions of the Panel area, with Jane logged in (or not)
+ */
+function panelApp(array $request, array $options, string $role, array $roles, bool $login): Kirby
+{
     $kirby = App(
         options: $options,
-        users: ['email' => 'jane@doe.co', 'role' => $role],
-        request: ['query' => $email],
+        users: ['email' => 'jane@doe.co', 'name' => 'Jane Doe', 'role' => $role],
+        request: ['query' => $request],
         roles: $roles,
     );
 
@@ -179,7 +227,7 @@ function testEmail(array $email = ['email' => 'john@doe.co'], array $options = [
         $kirby->impersonate('jane@doe.co');
     }
 
-    return (new SendTestEmail)($kirby);
+    return $kirby;
 }
 
 /*

@@ -4,8 +4,8 @@
 @foreach (\Beebmx\KirbyCourier\Code::characters($slot) as $character)
 @if ($character === ' ')
 <span class="code-separator"></span>@else
-<span class="code-character">{{ $character }}</span>@endif
-@endforeach
+<span class="code-character">{{ $character }}</span>@endif<!--
+-->@endforeach
 </td>
 </tr>
 </table>
